@@ -1,0 +1,268 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isCleanText(val, minLen, maxLen) {
+      return val is string
+        && val.size() >= minLen
+        && val.size() <= maxLen
+        && !val.matches('.*[\\x00-\\x1f\\x7f\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}].*');
+    }
+
+    function isValidCategoryId(catId) {
+      return catId is string && catId in [
+        'cinema',
+        'proverbs',
+        'food',
+        'jobs',
+        'animals',
+        'sports',
+        'objects',
+        'places',
+        'science',
+        'music',
+        'history',
+        'actions',
+        'brands',
+        'literature'
+      ];
+    }
+
+    function isBoundedListQuery() {
+      return request.query.limit != null && request.query.limit <= 100;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'totalScore',
+          'gamesPlayed',
+          'gamesWon',
+          'totalWordsGuessed',
+          'bestGuessTimeMs',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'totalScore',
+          'gamesPlayed',
+          'gamesWon',
+          'totalWordsGuessed',
+          'bestGuessTimeMs',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isCleanText(data.displayName, 1, 60)
+        && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 1000000
+        && data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 100000
+        && data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= data.gamesPlayed
+        && data.totalWordsGuessed is int && data.totalWordsGuessed >= 0 && data.totalWordsGuessed <= 500000
+        && data.bestGuessTimeMs is int && (data.bestGuessTimeMs == 0 || (data.bestGuessTimeMs >= 500 && data.bestGuessTimeMs <= 300000))
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpeedRecord(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'playerName',
+          'teamName',
+          'word',
+          'categoryId',
+          'difficulty',
+          'points',
+          'durationMs',
+          'fouls',
+          'isPublic',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'playerName',
+          'teamName',
+          'word',
+          'categoryId',
+          'difficulty',
+          'points',
+          'durationMs',
+          'fouls',
+          'isPublic',
+          'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isCleanText(data.playerName, 1, 60)
+        && isCleanText(data.teamName, 1, 60)
+        && isCleanText(data.word, 1, 100)
+        && isValidCategoryId(data.categoryId)
+        && data.difficulty is string && data.difficulty in ['easy', 'medium', 'hard']
+        && data.points is int && data.points >= 1 && data.points <= 12
+        && data.durationMs is int && data.durationMs >= 500 && data.durationMs <= 300000
+        && data.fouls is int && data.fouls >= 0 && data.fouls <= 10
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMatchResult(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'winnerTeamName',
+          'winnerScore',
+          'teamCount',
+          'rounds',
+          'totalGuessed',
+          'fastestGuessMs',
+          'isPublic',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'winnerTeamName',
+          'winnerScore',
+          'teamCount',
+          'rounds',
+          'totalGuessed',
+          'fastestGuessMs',
+          'isPublic',
+          'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isCleanText(data.winnerTeamName, 1, 60)
+        && data.winnerScore is int && data.winnerScore >= 0 && data.winnerScore <= 5000
+        && data.teamCount is int && data.teamCount >= 2 && data.teamCount <= 6
+        && data.rounds is int && data.rounds >= 1 && data.rounds <= 15
+        && data.totalGuessed is int && data.totalGuessed >= 0 && data.totalGuessed <= 500
+        && data.fastestGuessMs is int && (data.fastestGuessMs == 0 || (data.fastestGuessMs >= 500 && data.fastestGuessMs <= 300000))
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collections ---
+    match /public_profiles/{userId} {
+      allow get: if isValidId(userId) && (
+        (isSignedIn() && request.auth.uid == userId)
+        || (resource != null && existing().isPublic == true)
+      );
+      allow list: if isBoundedListQuery() && (
+        resource.data.isPublic == true || (isSignedIn() && resource.data.uid == request.auth.uid)
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPublicProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'totalScore',
+          'gamesPlayed',
+          'gamesWon',
+          'totalWordsGuessed',
+          'bestGuessTimeMs',
+          'isPublic',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+    }
+
+    match /speed_records/{recordId} {
+      allow get: if isValidId(recordId) && resource != null && (
+        existing().isPublic == true || (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isBoundedListQuery() && (
+        resource.data.isPublic == true || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidSpeedRecord(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidSpeedRecord(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isPublic']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(recordId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /match_results/{matchId} {
+      allow get: if isValidId(matchId) && resource != null && (
+        existing().isPublic == true || (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isBoundedListQuery() && (
+        resource.data.isPublic == true || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(matchId)
+        && isValidMatchResult(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(matchId)
+        && isValidMatchResult(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isPublic']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(matchId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

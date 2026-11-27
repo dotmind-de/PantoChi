@@ -1,0 +1,211 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public leaderboard statistics for a player (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "totalScore": {
+          "type": "integer"
+        },
+        "gamesPlayed": {
+          "type": "integer"
+        },
+        "gamesWon": {
+          "type": "integer"
+        },
+        "totalWordsGuessed": {
+          "type": "integer"
+        },
+        "bestGuessTimeMs": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "totalScore",
+        "gamesPlayed",
+        "gamesWon",
+        "totalWordsGuessed",
+        "bestGuessTimeMs",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpeedRecord": {
+      "title": "SpeedRecord",
+      "description": "Individual timed pantomime guess record for the speed leaderboard.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "word": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "categoryId": {
+          "type": "string",
+          "enum": [
+            "cinema",
+            "proverbs",
+            "food",
+            "jobs",
+            "animals",
+            "sports",
+            "objects",
+            "places",
+            "science",
+            "music",
+            "history",
+            "actions",
+            "brands",
+            "literature"
+          ]
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "medium", "hard"]
+        },
+        "points": {
+          "type": "integer"
+        },
+        "durationMs": {
+          "type": "integer"
+        },
+        "fouls": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "playerName",
+        "teamName",
+        "word",
+        "categoryId",
+        "difficulty",
+        "points",
+        "durationMs",
+        "fouls",
+        "isPublic",
+        "createdAt"
+      ]
+    },
+    "MatchResult": {
+      "title": "MatchResult",
+      "description": "Completed pantomime match summary synced to the online database.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "winnerTeamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "winnerScore": {
+          "type": "integer"
+        },
+        "teamCount": {
+          "type": "integer"
+        },
+        "rounds": {
+          "type": "integer"
+        },
+        "totalGuessed": {
+          "type": "integer"
+        },
+        "fastestGuessMs": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "winnerTeamName",
+        "winnerScore",
+        "teamCount",
+        "rounds",
+        "totalGuessed",
+        "fastestGuessMs",
+        "isPublic",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/public_profiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PublicProfile"
+      },
+      "description": "Public player profile and cumulative leaderboard stats without PII."
+    },
+    "/speed_records/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/SpeedRecord"
+      },
+      "description": "Timed pantomime word guess records for speed rankings."
+    },
+    "/match_results/{matchId}": {
+      "schema": {
+        "$ref": "#/entities/MatchResult"
+      },
+      "description": "Synced completed match summaries for team scoreboards."
+    }
+  }
+}
